@@ -128,6 +128,7 @@ p{line-height:1.75;margin:6px 0}
 .method .m-sub{font-size:10.5px;color:var(--ink2);margin-top:1px;line-height:1.35}
 .method.locked{opacity:.55}
 .method .lock{position:absolute;top:3px;right:5px;font-size:10px;color:var(--kin)}
+.method .lock svg{width:11px;height:11px;vertical-align:-1px;margin-right:2px}
 /* ---------- forms ---------- */
 .field{margin:10px 0}
 .field label{display:block;font-size:13px;letter-spacing:.1em;color:var(--ai);margin-bottom:5px}
@@ -347,11 +348,89 @@ body.font-large h3{font-size:16.5px}
 /* ============================================================
   ============================================================ */
 const EDITION = "free";
-const IS_FREE = EDITION === "free";
+let IS_FREE = EDITION === "free";
 const FREE_METHODS = ["numerology", "tarot", "omikuji"];
 const FREE_SCREENS = ["home", "methods", "zukan", "settings"];
-const APP_VERSION = "1.0.0";
+const APP_VERSION = "1.1.0";
 const LS_KEY = "all-in-one-fortune-en-v1";
+
+/* Unlock code: full features are built into the free edition and
+   unlocked with a buyer code. Only a SHA-256 hash is stored here. */
+/*UNLOCK_STRINGS_START*/
+const U = {
+  konLine: "That part is for the full version, darling. Enter the unlock code from your purchase file and I'll read every tradition for you, compatibility and questions included.",
+  promoTitle: "All-in-One Fortune — Full Version",
+  promoDesc: "Read Them All with every tradition + compatibility + question readings<br>Daily, monthly and yearly outlooks + saved summaries",
+  codeLabel: "Unlock code",
+  placeholder: "e.g. KON-XXXX-XXXX",
+  unlockBtn: "Unlock",
+  openBtn: "Enter unlock code",
+  buyHtml: "Don't have it yet? <a href=\"https://sho-ss.itch.io/all-in-one-fortune\" target=\"_blank\" rel=\"noopener\">Buy on itch.io</a>",
+  note: "Your unlock code is inside the purchase file. Unlock status is stored only on this device.",
+  success: "Unlocked, darling. Every tradition is yours now",
+  error: "That code doesn't match. Check it once more, darling",
+  settingsTitle: "Full version unlock",
+  statusLocked: "You're on the free version. Enter the unlock code from your purchase file to open every tradition.",
+  statusUnlocked: "Full version unlocked. Every tradition is available.",
+  reenter: "On a new device, enter the same code again.",
+  badgeFree: "Free",
+  badgeFull: "Full",
+  titleBase: "All-in-One Fortune ― Kon's Fortune Shrine",
+  titleFreeSuffix: " (Free)",
+  lockLabel: "Full",
+  navSuffix: " screen"
+};
+/*UNLOCK_STRINGS_END*/
+const UNLOCK_HASH = "9e2cb315d4e46c7a383d1f47e2f52cf216e1dd0a1a1b7ec207ae65a5c7629017";
+const UNLOCK_SALT = "uranai-unlock-en:";
+const UNLOCK_KEY = LS_KEY + "-unlock";
+
+function sha256Hex(ascii){
+  function rr(v,a){return (v>>>a)|(v<<(32-a));}
+  var maxWord=Math.pow(2,32),result="",words=[],asciiBitLength=ascii.length*8;
+  var hash=sha256Hex.h=sha256Hex.h||[],k=sha256Hex.k=sha256Hex.k||[];
+  var primeCounter=k.length,isComposite={};
+  for(var candidate=2;primeCounter<64;candidate++){
+    if(!isComposite[candidate]){
+      for(var i=0;i<313;i+=candidate){isComposite[i]=candidate;}
+      hash[primeCounter]=(Math.pow(candidate,.5)*maxWord)|0;
+      k[primeCounter++]=(Math.pow(candidate,1/3)*maxWord)|0;
+    }
+  }
+  ascii+="\x80";
+  while(ascii.length%64-56) ascii+="\x00";
+  for(var i=0;i<ascii.length;i++){
+    var j=ascii.charCodeAt(i); if(j>>8) return "";
+    words[i>>2]|=j<<((3-i)%4)*8;
+  }
+  words[words.length]=(asciiBitLength/maxWord)|0;
+  words[words.length]=asciiBitLength;
+  for(var j=0;j<words.length;){
+    var w=words.slice(j,j+=16),oldHash=hash;
+    hash=hash.slice(0,8);
+    for(var i=0;i<64;i++){
+      var w15=w[i-15],w2=w[i-2],a=hash[0],e=hash[4];
+      var temp1=hash[7]+(rr(e,6)^rr(e,11)^rr(e,25))+((e&hash[5])^((~e)&hash[6]))+k[i]
+        +(w[i]=(i<16)?w[i]:(w[i-16]+(rr(w15,7)^rr(w15,18)^(w15>>>3))+w[i-7]
+          +(rr(w2,17)^rr(w2,19)^(w2>>>10)))|0);
+      var temp2=(rr(a,2)^rr(a,13)^rr(a,22))+((a&hash[1])^(a&hash[2])^(hash[1]&hash[2]));
+      hash=[(temp1+temp2)|0].concat(hash);
+      hash[4]=(hash[4]+temp1)|0;
+    }
+    for(var i=0;i<8;i++){hash[i]=(hash[i]+oldHash[i])|0;}
+  }
+  for(var i=0;i<8;i++){
+    for(var j=3;j+1;j--){
+      var b=(hash[i]>>(j*8))&255;
+      result+=((b<16)?"0":"")+b.toString(16);
+    }
+  }
+  return result;
+}
+function normalizeUnlockCode(s){return String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"");}
+function unlockCodeValid(code){const n=normalizeUnlockCode(code);return n.length>=8 && sha256Hex(UNLOCK_SALT+n)===UNLOCK_HASH;}
+function isUnlocked(){try{return unlockCodeValid(localStorage.getItem(UNLOCK_KEY)||"");}catch(e){return false;}}
+if(EDITION==="free" && isUnlocked()) IS_FREE=false;
 
 const $ = (sel, el) => (el || document).querySelector(sel);
 const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -2845,12 +2924,49 @@ function runMethod(methodId){
  if(m.inputs){ showInputForm(m); return; }
  const r=m.run(p,{}); if(r) showResult(r);
 }
+function unlockFormHTML(){
+  return '<div class="field"><label>'+U.codeLabel+'</label>'+
+    '<input type="text" class="unlock-code" placeholder="'+U.placeholder+'" '+
+    'autocomplete="off" autocapitalize="characters" spellcheck="false"></div>'+
+    '<button type="button" class="btn wide unlock-btn">'+U.unlockBtn+'</button>'+
+    '<p class="small">'+U.buyHtml+'</p>'+
+    '<p class="small">'+U.note+'</p>';
+}
+function bindUnlockForm(root){
+  const btn=$(".unlock-btn",root), input=$(".unlock-code",root);
+  if(!btn||!input) return;
+  btn.onclick=()=>tryUnlock(input.value);
+  input.onkeydown=e=>{ if(e.key==="Enter") tryUnlock(input.value); };
+}
+function tryUnlock(code){
+  if(!unlockCodeValid(code)){ if(typeof document!=="undefined") toast(U.error); return false; }
+  try{ localStorage.setItem(UNLOCK_KEY,normalizeUnlockCode(code)); }catch(e){}
+  IS_FREE=false; NAV=NAV_FULL;
+  try{
+    if(typeof document!=="undefined" && document.getElementById("app")){
+      buildNav(); refreshEditionChrome(); closeSheet(); render();
+    }
+  }catch(e){}
+  if(typeof document!=="undefined") toast(U.success);
+  return true;
+}
+function unlockSettingsHTML(){
+  if(EDITION!=="free") return "";
+  const unlocked=!IS_FREE;
+  return '<div class="card"><h3 style="margin-top:0">'+U.settingsTitle+'</h3>'+
+    '<p class="small">'+(unlocked?U.statusUnlocked:U.statusLocked)+'</p>'+
+    unlockFormHTML()+
+    '<p class="small">'+U.reenter+'</p></div>';
+}
 function showPromo(){
- openSheet('<button class="sheet-close" data-close aria-label="Close">×</button>'+
-  konBlock(konSay("Beyond that is the full version\'s treat, darling — all 20 traditions read together, plus compatibility and questions."))+
-  '<div class="promo"><div class="p-title">All-in-One Fortune — Full Version</div>'+
-  '<p>All 20 traditions read together + compatibility + questions<br>Chosen-day, monthly & yearly fortunes + saved summary</p></div>');
- $$("[data-close]",$("#sheet")).forEach(b=>b.onclick=closeSheet);
+  openSheet('<button class="sheet-close" data-close aria-label="close">×</button>'+
+   konBlock(konSay(U.konLine))+
+   '<div class="promo"><div class="p-title">'+U.promoTitle+'</div>'+
+   '<p>'+U.promoDesc+'</p></div>'+unlockFormHTML());
+  const sheet=$("#sheet");
+  $$("[data-close]",sheet).forEach(b=>b.onclick=closeSheet);
+  bindUnlockForm(sheet);
+  const input=$(".unlock-code",sheet); if(input&&input.focus) input.focus();
 }
 function showInputForm(m){
  const p=activeProfile(); let inner="";
@@ -3036,10 +3152,10 @@ function themeCountsHTML(results){
 }
 
 let currentScreen="home";
-const NAV = IS_FREE
- ? [["home","☀","Today"],["methods","✦","Readings"],["zukan","Guide","Guide"],["settings","⚙","Settings"]]
- : [["home","☀","Today"],["methods","✦","Readings"],["question","? ","Ask"],["calendar","▦","Calendar"],
+const NAV_FREE = [["home","☀","Today"],["methods","✦","Readings"],["zukan","Guide","Guide"],["settings","⚙","Settings"]];
+const NAV_FULL = [["home","☀","Today"],["methods","✦","Readings"],["question","? ","Ask"],["calendar","▦","Calendar"],
    ["compat","♥","Match"],["saved","▤","Saved"],["settings","⚙","Settings"]];
+let NAV = IS_FREE ? NAV_FREE : NAV_FULL;
 function greeting(date){
  const now=date||new Date(), h=now.getHours();
  let base;
@@ -3087,6 +3203,7 @@ function screenHome(){
  }else{
   html+='<div class="promo"><div class="p-title">The full version reads it all</div>'+
    '<p>All 20 traditions together + compatibility, questions, monthly & yearly fortunes.<br>The free version has today\'s fortune plus Numerology, Tarot and Omikuji.</p></div>';
+    html+='<button type="button" class="btn wide" data-unlock-open>'+U.openBtn+'</button>';
  }
  html+='<p class="small">Please enjoy results as entertainment. Western Astrology, Four Pillars (BaZi) and Vedic Astrology use approximate calculations; Zi Wei Dou Shu and Shukuyo Astrology are simplified versions using lunar-calendar conversion.</p>';
  return html;
@@ -3122,7 +3239,7 @@ function screenMethods(){
   const locked=!methodAllowed(m.id);
   return '<button type="button" class="method'+(locked?" locked":"")+'" data-method="'+m.id+
    '" aria-label="'+esc(m.name)+(locked?"(full version)":"")+'">'+
-   (locked?'<span class="lock">Full</span>':"")+
+   (locked?'<span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'+U.lockLabel+'</span>':"")+
    '<div class="m-icon">'+esc(m.icon)+'</div><div class="m-name">'+(m.label||esc(m.name))+'</div>'+
    '<div class="m-sub">'+esc(m.sub)+'</div></button>';
  }).join("")+'</div>';
@@ -3385,12 +3502,13 @@ function screenZukan(){
  html+=ids.map(id=>{const m=METHOD_BY_ID[id];
   return '<details class="zukan"><summary>'+esc(m.icon)+'　'+esc(m.name)+'</summary>'+
    '<div class="z-body"><p>'+esc(ZUKAN[id][0])+'</p><p>'+esc(ZUKAN[id][1]||"")+'</p></div></details>';}).join("");
- if(IS_FREE) html+='<div class="promo"><div class="p-title">The full version\'s guide covers all 20 traditions</div></div>';
+ if(IS_FREE){ html+='<div class="promo"><div class="p-title">The full version\'s guide covers all 20 traditions</div></div>'; html+='<button type="button" class="btn wide" data-unlock-open>'+U.openBtn+'</button>'; }
  return html;
 }
 
 function screenSettings(){
  let html='<h2>Settings</h2>';
+  html+=unlockSettingsHTML();
  html+='<div class="card"><h3 style="margin-top:0">How cards are drawn (all traditions)</h3>'+drawModeSegHTML()+
   '<p class="small">‘Pick yourself’ lays face-down cards/slips to tap, '+
   '‘Auto-draw’ draws for you. The setting is remembered.</p></div>';
@@ -3461,6 +3579,7 @@ function profileFormHTML(p){
   '<button class="btn ghost" id="pfCancel">Cancel</button></div>';
 }
 function bindSettings(){
+  bindUnlockForm(document);
  bindDrawModeSeg(document);
  $$("[data-sound]").forEach(b=>b.onclick=()=>{
   state.settings.sound=b.dataset.sound==="on"; persist(); render();
@@ -3655,9 +3774,22 @@ function registerServiceWorker(){
   navigator.serviceWorker.register("sw.js").catch(()=>{});
  }catch(err){  }
 }
+function buildNav(){
+  $("#bottomNav").innerHTML=NAV.map(n=>
+    '<button type="button" data-screen="'+n[0]+'" aria-label="'+n[2]+U.navSuffix+'"><span class="n-icon" aria-hidden="true">'+n[1]+'</span>'+n[2]+'</button>').join("");
+  $$("#bottomNav button").forEach(b=>b.onclick=()=>goScreen(b.dataset.screen));
+}
+function refreshEditionChrome(){
+  $("#editionBadge").textContent=IS_FREE?U.badgeFree:U.badgeFull;
+  document.title=U.titleBase+(IS_FREE?U.titleFreeSuffix:"");
+}
 function init(){
  registerServiceWorker();
  document.addEventListener("pointerdown",()=>ensureAudio(),{once:true});
+  document.addEventListener("click",e=>{
+    const t=e.target&&e.target.closest?e.target.closest("[data-unlock-open]"):null;
+    if(t) showPromo();
+  });
  document.addEventListener("click",e=>{
   const b=e.target&&e.target.closest?e.target.closest("button"):null;
   if(!b||b.disabled) return;
@@ -3665,11 +3797,8 @@ function init(){
   if(b.hasAttribute("data-sound")) return;
   playSound("tap");
  });
- $("#editionBadge").textContent=IS_FREE?"Free":"Full";
- document.title="All-in-One Fortune ― Kon\'s Fortune Shrine"+(IS_FREE?" (Free)":"");
- $("#bottomNav").innerHTML=NAV.map(n=>
-  '<button type="button" data-screen="'+n[0]+'" aria-label="'+n[2]+' screen"><span class="n-icon" aria-hidden="true">'+n[1]+'</span>'+n[2]+'</button>').join("");
- $$("#bottomNav button").forEach(b=>b.onclick=()=>goScreen(b.dataset.screen));
+  refreshEditionChrome();
+  buildNav();
  syncProfileBar();
  $("#profileSelect").onchange=e=>{
   state.activeProfileId=e.target.value; persist(); render();
@@ -3697,7 +3826,7 @@ if(typeof module!=="undefined"&&module.exports){
   shareCardModel,wrapCardLines,seasonalInfo,greeting,shouldShowOnboarding,onboardingHTML,
   ZODIAC12,branchRelation,zodiac12Result,ANGEL_DIGITS,angelNumberResult,LENORMAND,lenormandResult,
   LENORMAND9_POS,lenormand9Result,playSound,reducedMotion,FOX_ORACLE,foxOracleResult,cardBackHTML,faceCardsHTML,resultSheetHTML,
-  sanitizeHistory,recordTodayHistory,historySeries,historyHTML,STROKE_DICT,getState:()=>state};
+  sanitizeHistory,recordTodayHistory,historySeries,historyHTML,STROKE_DICT,getState:()=>state,unlockCodeValid,isUnlocked,normalizeUnlockCode,tryUnlock,methodAllowed,screenAllowed,isFree:()=>IS_FREE,navItems:()=>NAV,showPromo,unlockSettingsHTML};
 }
 </script>
 </body>
